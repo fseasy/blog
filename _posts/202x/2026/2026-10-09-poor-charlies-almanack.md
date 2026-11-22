@@ -1,6 +1,6 @@
 ---
 layout: post
-title: 读《穷查理宝典 Poor Charlie's Almanack: The Wit and Wisdom of Charlies T. Munger》
+title: "📖 穷查理宝典 Poor Charlie's Almanack: The Wit and Wisdom of Charlies T. Munger"
 date: 2026-10-09
 categories: WLR
 tags: 查理芒格
