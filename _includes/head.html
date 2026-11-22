@@ -35,10 +35,6 @@
 {% if page.tags %}
 <meta name="keywords" content="{{ page.tags | join: ',' | escape }}">
 {% endif %}
-{% if paginator.page and paginator.page > 1 %}
-<!-- index page and > 1, disable search-engine index -->
-<meta name="robots" content="noindex">
-{% endif %}
 <link rel="canonical" href="{{ page.url | replace:'index.html','' | absolute_url }}">
 <link rel="shortcut icon" href="{{ '/favicon.ico' | absolute_url }}">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
