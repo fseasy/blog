@@ -941,3 +941,136 @@ fun HomeScreen(
    open=false
    content=body
 %}
+
+## Q: ViewModel 里事件回调，要写鲁棒感觉好难啊？
+
+
+{% capture body %}
+<div markdown="1">
+难的不是回调，是每次都在现场重新推导
+
+你连续问了七八轮，其实每轮都在重新推导同一套东西。把推导过程压缩成**几条固定规则**，下次套用就行，不用再想。
+
+### 规则 1：先问“状态迁移的值，能不能同步算出来”
+
+这是决定用不用 CAS 的唯一分水岭。
+
+| 情况 | 例子 | 做法 |
+|---|---|---|
+| **能同步算**（值只依赖当前状态 + 参数） | `Appending(current.detail, path)` | **同步迁移，不要 CAS**。放在 `launch` 之前，一行 `_state.value = ...` |
+| **不能同步算**（值依赖 suspend / IO 结果） | `Active(newDraft)`，`newDraft` 要 IO | **必须 CAS 占位**，先写 `Creating`，成功再迁移 |
+
+你前面 `onResumeRecording` 和 `onNewVoiceNote` 看起来一个简单一个复杂，本质区别就这一条。记住这个，80% 的纠结消失。
+
+### 规则 2：状态机要“自包含”，别用两个布尔拼
+
+`_isCreating: Boolean` + `_draftState: VoiceDraft?` 是两个状态要手动同步 → 一定会出现“一个复位了另一个没复位”的 bug。
+
+**一个 sealed interface 表达完整状态**：
+
+```kotlin
+sealed interface VoiceDraftState {
+    data object Idle
+    data object Creating
+    data class Active(val draft: VoiceDraft)
+}
+```
+
+一个 `StateFlow` 装它，UI 绑它，门控也看它。**一个状态源，没有同步问题。**
+
+### 规则 3：异步里每个“退出路径”都要复位
+
+协程体里的状态迁移只有三种结局，**每种都要写**：
+
+```kotlin
+try {
+    // 成功路径：CAS/赋值迁移到目标态
+} catch (e: CancellationException) {
+    // 取消路径：复位，rethrow
+    throw e
+} catch (e: Exception) {
+    // 异常路径：复位 + 提示
+} finally {
+    // 如果用了占位标记，这里复位
+}
+```
+
+你之前的 bug 全是漏了“异常路径”。**写完 try 块，先问：这里抛异常，状态停在哪？** 答不上来就是漏了。
+
+### 规则 4：迁移用 `compareAndSet(自己claim的状态, 新状态)`，别裸赋值
+
+```kotlin
+// ❌ 会覆盖别人的写入
+_draftState.value = VoiceDraftState.Idle
+
+// ✅ 只从自己 claim 的状态迁出
+_draftState.compareAndSet(VoiceDraftState.Creating, VoiceDraftState.Idle)
+```
+
+好处不是并发（你场景并发很低），是**状态机不变量**：任何时刻状态只能沿合法边迁移，非法写入静默失败。这是防御性编程，成本一行。
+
+### 规则 5：线程只在一个地方纠结——状态写入的 `equals` 贵不贵
+
+- `data object` / `data class` 只有廉价字段（Int、String、引用） → **随便哪个线程写，CAS 都便宜**。
+- 状态里塞了 `Waveform` 这种重写 `equals` 的大对象 → **尽量让写入走 CAS 且 `expect` 是轻量态**（比如 `Creating` 这种 `data object`），避免每次写都 O(n) 比较。
+
+你的 `VoiceDraftState` 方案已经天然满足——`Idle`/`Creating` 是 `data object`，CAS 极廉价。**这也是为什么它比之前的方案都好。**
+
+### 规则 6：`launchWithAuth` 这种“同步返回 null”的封装，宁可拆开
+
+```kotlin
+val userId = (authState.value as? Authenticated)?.userId ?: return
+viewModelScope.launch(Dispatchers.IO) { ... }
+```
+
+比 `launchWithAuth { }` + `if (job == null)` 少一个分支、少一个“必须手动复位”的坑。**封装如果带来“额外的失败出口”，就是负资产。**
+
+### 把六条套到你现在的代码
+
+```kotlin
+fun onNewVoiceNote() {
+    // 规则1：值依赖IO → CAS占位；规则4：CAS迁移
+    if (!_draftState.compareAndSet(Idle, Creating)) return
+    // 规则6：提前解包
+    val userId = (authState.value as? Authenticated)?.userId
+        ?: return _draftState.compareAndSet(Creating, Idle)
+
+    viewModelScope.launch(Dispatchers.IO) {
+        try {                                          // 规则3：三种结局
+            val draft = draftUseCase.newVoiceDraft(userId)
+            coordinator.onDirectLock(...).fold(
+                onSuccess = { _draftState.compareAndSet(Creating, Active(draft)) },
+                onFailure = { e ->                         // 规则3
+                    onShowSnackbar(...)
+                    storageRepository.deleteFile(draft.path)
+                    _draftState.compareAndSet(Creating, Idle)
+                },
+            )
+        } catch (e: CancellationException) {
+            _draftState.compareAndSet(Creating, Idle); throw e
+        } catch (e: Exception) {
+            Timber.e(e); onShowSnackbar(...)
+            _draftState.compareAndSet(Creating, Idle)
+        }
+    }
+}
+```
+
+写的时候**按规则检查，而不是按直觉推演**。
+
+### 最后一句实话
+
+你觉得难，是因为你一直在**从零设计**。真实工程里绝大多数回调就是：
+
+> **同步能做就同步做；要异步就先占位；占位后每个出口都复位；迁移用 CAS。**
+
+四句话。剩下的是业务细节，不是并发难题。你现在的方案已经是这四句话的正确实现，把上面那版补完，这个 ViewModel 就收工了——别再加 `Mutex`、`isLoading`、`withContext(Main)`，那些都是在你已经解决了问题之后**重新引入复杂度**。
+</div>
+{% endcapture %}
+
+{% include component/fold.html
+   type="note"
+   summary="Notes"
+   open=true
+   content=body
+%}

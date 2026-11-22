@@ -65,9 +65,18 @@ tags: Chrono-Trigger Wind-Scene Learning-keyboard
 小指 A （左移）
 同时：大拇指 D，无名指 G
 
+大拇指 E （右移动一个琴键后）
+食指 F
+Middle Finger A （右移 1 个琴键后）
+Ring finger C (after moving right )
+Thumb G, Middle C, Little E ->(finger substitution) Thumb G, Index C, Ring E.
+Little F
 
+Thumb F, Index G, Ring C
 
 ## 弹奏技巧学习
+
+<!-- 手随琴键移 -->
 
 {% capture body %}
 <div markdown="1">
@@ -137,6 +146,42 @@ tags: Chrono-Trigger Wind-Scene Learning-keyboard
 {% include component/fold.html
    type="note"
    summary="Q: 我看视频学弹奏钢琴时，发现人家会移动手，让手跟随琴谱里音高的走向，尽量让每个手指依次击键，这个观察正确吗？这个有什么方法论吗？还是说是靠弹奏者自己决定的？"
+   open=true
+   content=body
+%}
+
+<!-- 轮指 -->
+
+{% capture body %}
+<div markdown="1">
+可以，而且这是钢琴演奏里很正规、很常见的技术，通常叫换指（同音换指、手指替换、finger substitution）或轮指。
+
+要分几种情况看：
+
+同一个音重复弹
+完全可以用不同手指轮流弹，比如 3-2-1、4-3-2-1 轮指，目的是让下一个音更顺、更快、更均匀，也避免同一个手指反复敲造成僵硬。很多快速重复音、八度重复、和弦重复都会这样用。
+
+一个音按住不放时换手指
+也可以，叫“手指替换”。比如先用 3 指按住一个音，再悄悄换成 2 指或 4 指按住，好让 3 指去弹下一个音。复调、保留音、连奏中很常见。关键是换指时不要重新击键、不要断音、不要出重音，要在琴键按到底的状态下平滑替换。
+
+连续不同音符之间换指
+这本来就是指法的核心：指法不是固定的，同一串音可以根据前后文换手指，目的就是“方便下一个音符”和保证连奏、音色、速度。编辑指法里也常标“换指”“同音换指”。
+
+但要注意：
+
+不是所有地方都适合换指；如果换指会造成断音、重音、节奏不稳，就不划算。
+
+快速同音重复常用轮指；慢速保持音常用手指替换。
+
+换指要放松、贴键、慢练，避免手腕乱晃。
+
+原则是：为音乐服务，不为换而换。
+</div>
+{% endcapture %}
+
+{% include component/fold.html
+   type="note"
+   summary="弹钢琴的时候，一个连续音符，在保持连续的情况下，有可能换一个手指来弹、来方便下一个音符吗？"
    open=true
    content=body
 %}
