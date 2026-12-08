@@ -275,6 +275,86 @@ when (val step = uiState.initStep) {
 
 实际遇到了，才明白它是真的优雅。
 
+## 工厂函数与接口完全同名；类委托避免写样板代码
+
+看下面这个例子，太强了
+
+```kotlin
+package top.fseasy.imlog.common
+
+import timber.log.Timber
+
+interface CloseableScope : AutoCloseable {
+  fun addCloseable(closeable: AutoCloseable)
+
+  /** 链式注册语法糖，等价于 .also(::addCloseable) */
+  fun <T : AutoCloseable> T.autoClose(): T = apply { addCloseable(this) }
+
+  /** 注册一段自定义清理逻辑，避免子类去 override close() */
+  fun onClose(block: () -> Unit) {
+    addCloseable(
+        object : AutoCloseable {
+          override fun close() = block()
+        }
+    )
+  }
+}
+
+// 注意，fun 的名字和 interface 完全一致！它是返回实现了此接口的实例，也就是【工厂函数与接口同名】
+fun CloseableScope(
+    onCloseError: (Throwable) -> Unit = { Timber.e(it, "Failed to close resource") },
+): CloseableScope = DefaultCloseableScope(onCloseError)
+
+private class DefaultCloseableScope(
+    private val onCloseError: (Throwable) -> Unit,
+) : CloseableScope {
+
+  override fun addCloseable(closeable: AutoCloseable) { ... }
+
+  override fun close() { ... }
+
+  private fun closeSafely(closeable: AutoCloseable) { ... }
+}
+```
+
+使用时：
+
+```kotlin
+@OptIn(FlowPreview::class)
+class ComposerCoordinator
+@AssistedInject
+constructor(
+    // 注意这里的 `by CloseableScope()` 就是类委托！
+    // 含义：ComposerCoordinator 实现 CloseableScope 接口，但接口的所有成员都自动转调给 by 后面那个对象。
+) : CloseableScope by CloseableScope() {
+
+  val voiceComposerStateHolder =
+      VoiceComposerStateHolder(...)
+          .also(::addCloseable)
+
+  val textDraftStateHolder =
+      TextDraftStateHolder(...)
+          .autoClose() // 也可以直接用 .autoClose()，更简洁
+
+
+  // 如果以后某天需要额外执行一段自定义释放逻辑，在 init 里写一行即可：
+  // init { onClose { ... } }
+}
+```
+
+类委托等价于下面的代码：
+
+```kotlin
+class ComposerCoordinator(...) : CloseableScope {
+     // by 后表达式在构造时求值一次，存成字段
+    private val delegate: CloseableScope = CloseableScope()  
+    // 所有接口成员都这样转调
+    override fun addCloseable(closeable: AutoCloseable) = delegate.addCloseable(closeable)
+    override fun close() = delegate.close()
+}
+
+```
+
 ## 子类返回类型会自动 Import 进来
 
 在继承关系中，子类不需要显式 import 父类中使用的类型。
