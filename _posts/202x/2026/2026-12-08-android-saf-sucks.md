@@ -3,7 +3,7 @@ layout: post
 title: Android SAF 设计为何这么垃圾？
 date: 2026-12-08
 categories: 杂谈
-tags:
+tags: Android-SAF
 ---
 
 > 想要把数据存到用户的共享目录，不想/不能申请文件管理权限的情况下，只能用 SAF. 但这个东西实在太坑了。本文记录一下和 Gemini 4 Hydrogen 的对话，以及当前的封装。
